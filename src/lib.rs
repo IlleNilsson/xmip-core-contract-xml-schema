@@ -13,25 +13,43 @@
 //! bounds, attributes and the built-in simple types. Nothing outside it is
 //! silently accepted — a schema that uses more is refused when it is bound, so
 //! an operator learns at configuration time, not from a Stream that passed.
+//!
+//! **Built with its `declaration` feature alone** the crate is
+//! [`declaration`], what a Location naming it is configured with and the
+//! name a Validate step names it by, and none of the code above, which is
+//! behind the default feature: what the surfaces' library carries (ADR-0064,
+//! amendment 2026-11-26).
 
+#[cfg(feature = "declaration")]
+pub mod declaration;
+
+#[cfg(feature = "default")]
 pub mod check;
+#[cfg(feature = "default")]
 pub mod schema;
 
+#[cfg(feature = "default")]
 use codec::xml::tree::Document;
+#[cfg(feature = "default")]
 use contract::{
     Contract, ContractDescriptor, ContractError, ContractFactory, ContractId, ValidationIssue,
     ValidationResult,
 };
+#[cfg(feature = "default")]
 use schema::Schema;
+#[cfg(feature = "default")]
 use stream::Stream;
-use xcore::settings::{Applies, Kind, Presence, Setting, Settings};
+#[cfg(feature = "default")]
+use xcore::settings::Settings;
 
 /// The XML contract, bare or bound to a schema.
+#[cfg(feature = "default")]
 pub struct XmlSchema {
     descriptor: ContractDescriptor,
     schema: Option<Schema>,
 }
 
+#[cfg(feature = "default")]
 impl XmlSchema {
     /// Well-formedness only.
     #[must_use]
@@ -63,12 +81,14 @@ impl XmlSchema {
     }
 }
 
+#[cfg(feature = "default")]
 impl Default for XmlSchema {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(feature = "default")]
 fn descriptor(id: &str) -> ContractDescriptor {
     ContractDescriptor {
         id: ContractId(id.to_string()),
@@ -77,6 +97,7 @@ fn descriptor(id: &str) -> ContractDescriptor {
     }
 }
 
+#[cfg(feature = "default")]
 impl Contract for XmlSchema {
     fn descriptor(&self) -> &ContractDescriptor {
         &self.descriptor
@@ -118,6 +139,7 @@ impl Contract for XmlSchema {
     }
 }
 
+#[cfg(feature = "default")]
 fn is_xml_media_type(media_type: &str) -> bool {
     let essence = media_type.split(';').next().unwrap_or("").trim();
     essence.eq_ignore_ascii_case("application/xml")
@@ -125,21 +147,24 @@ fn is_xml_media_type(media_type: &str) -> bool {
         || essence.ends_with("+xml")
 }
 
+#[cfg(feature = "default")]
 fn malformed(message: &str, path: Option<String>) -> ValidationResult {
     ValidationResult::of(vec![ValidationIssue::new("malformed", message, path)])
 }
 
 /// Loads the contract a Location names: an empty reference is the bare
 /// contract, anything else is the path of a schema file.
+#[cfg(feature = "default")]
 pub struct XmlSchemaFactory;
 
+#[cfg(feature = "default")]
 impl ContractFactory for XmlSchemaFactory {
     fn technology(&self) -> &'static str {
-        "xml-schema"
+        declaration::NAME
     }
 
     fn settings(&self) -> &'static Settings {
-        SETTINGS
+        declaration::SETTINGS
     }
 
     fn load(&self, reference: &str) -> Result<Box<dyn Contract>, ContractError> {
@@ -153,21 +178,10 @@ impl ContractFactory for XmlSchemaFactory {
     }
 }
 
-/// What a Location gives this contract (ADR-0064, amendment 2026-09-26).
-const SETTINGS: &Settings = &Settings {
-    technology: env!("CARGO_PKG_NAME"),
-    settings: &[Setting {
-        name: "reference",
-        kind: Kind::Address,
-        presence: Presence::Optional,
-        meaning: "The path of the XML Schema documents are held to; left out, any XML holds.",
-        applies: Applies::Both,
-    }],
-};
-
 // Declared here and not in `tests`: a path from an inline module passes
 // through a directory named for it that does not exist, which Windows
 // forgives and Linux does not.
+#[cfg(feature = "default")]
 #[cfg(test)]
 #[path = "../tests/measured/order.rs"]
 mod order;
@@ -269,6 +283,8 @@ mod tests {
 
     #[test]
     fn xml_schema_declares_its_settings_and_reads_through_them() {
+        use declaration::SETTINGS;
+        use xcore::settings::Applies;
         assert!(SETTINGS.problems().is_empty(), "{:?}", SETTINGS.problems());
         let given = |name: &str, value: &str| {
             (

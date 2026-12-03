@@ -26,7 +26,7 @@ pub mod check;
 pub mod schema;
 
 #[cfg(feature = "default")]
-use codec::xml::tree::Document;
+use codec::xml::tree::{Document, Refused};
 #[cfg(feature = "default")]
 use contract::{
     Contract, ContractDescriptor, ContractError, ContractFactory, ContractId, ValidationIssue,
@@ -112,7 +112,14 @@ impl Contract for XmlSchema {
         Ok(first == Some(b'<'))
     }
 
+    /// Bare, the Stream is held well-formed a piece at a time and nothing
+    /// of it is kept (`codec::xml::well_formed`), so it holds in bounded
+    /// memory however large the Stream (open problem 50, 2026-12-02); bound,
+    /// the document is read whole into the tree the schema's checks walk.
     fn validate(&self, stream: &Stream) -> Result<ValidationResult, ContractError> {
+        let Some(schema) = &self.schema else {
+            return well_formed(stream);
+        };
         let text = match contract::text(stream)? {
             Ok(text) => text,
             Err(error) => return Ok(malformed(&format!("not UTF-8 text: {error}"), None)),
@@ -120,20 +127,42 @@ impl Contract for XmlSchema {
         let document = match Document::parse(text) {
             Ok(document) => document,
             Err(error) => {
-                let (line, column) = codec::xml::line_and_column(text, error.at);
-                let at = format!("line {line} column {column}");
-                return Ok(malformed(
-                    &format!("not well-formed XML: {error}"),
-                    Some(at),
-                ));
+                let (line, column) = codec::place::line_and_column(text, error.at);
+                return Ok(not_well_formed(&error, line, column));
             }
         };
-        let issues = match &self.schema {
-            Some(schema) => check::check(schema, document.root_element()),
-            None => Vec::new(),
-        };
-        Ok(ValidationResult::of(issues))
+        Ok(ValidationResult::of(check::check(
+            schema,
+            document.root_element(),
+        )))
     }
+}
+
+/// The bytes a bare validation reads a Stream in.
+#[cfg(feature = "default")]
+const PIECE: usize = 64 * 1024;
+
+/// `stream` held well-formed a piece at a time and never whole; where it is
+/// not, its one issue, placed by reading it again up to where it stopped.
+#[cfg(feature = "default")]
+fn well_formed(stream: &Stream) -> Result<ValidationResult, ContractError> {
+    let unread = contract::unread;
+    let reading = std::io::BufReader::with_capacity(PIECE, stream.reader().map_err(unread)?);
+    let Err(refused) = codec::xml::well_formed(reading).map_err(unread)? else {
+        return Ok(ValidationResult::of(Vec::new()));
+    };
+    let again = stream.reader().map_err(unread)?;
+    let (line, column) = codec::place::line_and_column_read(again, refused.at).map_err(unread)?;
+    Ok(not_well_formed(&refused, line, column))
+}
+
+/// The issue of a document that is not well-formed, at `line` and `column`.
+#[cfg(feature = "default")]
+fn not_well_formed(refused: &Refused, line: usize, column: usize) -> ValidationResult {
+    malformed(
+        &format!("not well-formed XML: {refused}"),
+        Some(format!("line {line} column {column}")),
+    )
 }
 
 #[cfg(feature = "default")]
@@ -206,6 +235,30 @@ mod tests {
                 .path
                 .as_deref()
                 .is_some_and(|p| p.starts_with("line 1"))
+        );
+    }
+
+    #[test]
+    fn bare_contract_refuses_what_the_tree_refuses_placed_by_its_line_and_column() {
+        let bare = XmlSchema::new();
+        let held = bare
+            .validate(&stream("<a>\n  <p:b/>\n</a>", None))
+            .expect("validates");
+        let issue = &held.issues[0];
+        assert_eq!(issue.code, "malformed");
+        assert!(
+            issue
+                .message
+                .contains("the prefix 'p' is bound to no namespace at byte 6"),
+            "{}",
+            issue.message
+        );
+        assert_eq!(issue.path.as_deref(), Some("line 2 column 3"));
+        let declared = "<a xmlns:p='urn:p'>\n  <p:b/>\n</a>";
+        assert!(
+            bare.validate(&stream(declared, None))
+                .expect("validates")
+                .valid
         );
     }
 

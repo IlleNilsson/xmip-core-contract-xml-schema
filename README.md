@@ -4,8 +4,14 @@ The XML content contract, a technology of
 [xmip-core-contract](https://github.com/IlleNilsson/xmip-core-contract).
 
 Two claims. **Well-formedness is a given**: every Stream this contract sees is
-read by the estate's one XML reader (`codec::xml::tree`), and a Stream that is
-not XML fails with the line and column.
+read by the estate's one XML reader, and a Stream that is not XML fails with
+the line and column. Bare, with no schema bound, the Stream is held
+well-formed a piece at a time as it is read, never whole
+(`codec::xml::well_formed`, refusing what the tree refuses in the same
+words), so it holds in bounded memory whatever its size; bound, the document
+is read whole into the tree (`codec::xml::tree`), which the schema's checks
+walk, and a Message above its node's ceiling never reaches it at a Receive
+Location (open problems 38 and 50, 2026-12-02).
 **Conformance is a given once the contract is named**: a Receive or Send Location
 that refers to this contract with a schema bound has every Stream validated
 against that schema, and each departure is reported with the XPath of where it

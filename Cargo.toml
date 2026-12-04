@@ -3,7 +3,7 @@ name = "xmip-core-contract-xml-schema"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-contract-xml-schema"
+repository = "https://github.com/xmip-io/xmip-core-contract-xml-schema"
 description = "XML content contract: well-formed always, conforming to a bound XML Schema when a Location names one. A xmip-core-contract technology."
 publish.workspace = true
 

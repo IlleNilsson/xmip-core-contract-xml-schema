@@ -1,7 +1,7 @@
 # xmip-core-contract-xml-schema
 
 The XML content contract, a technology of
-[xmip-core-contract](https://github.com/IlleNilsson/xmip-core-contract).
+[xmip-core-contract](https://github.com/xmip-io/xmip-core-contract).
 
 Two claims. **Well-formedness is a given**: every Stream this contract sees is
 read by the estate's one XML reader, and a Stream that is not XML fails with
@@ -48,4 +48,4 @@ nothing the contract capability does not.
 ## Verification
 
 The included workflow is manual-only and calls the versioned shared workflow at
-`IlleNilsson/.github@v1`.
+`xmip-io/.github@v1`.
